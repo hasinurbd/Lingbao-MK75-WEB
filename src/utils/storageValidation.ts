@@ -8,6 +8,7 @@ import {
 } from '../data/mk75Layout';
 import {
   AppSettings,
+  BatteryPollIntervalSec,
   KeyConflict,
   LayerId,
   MacroDefinition,
@@ -26,6 +27,7 @@ const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const VALID_MODES = new Set<RgbModeId>(LIGHTING_MODES.map((m) => m.id));
 const VALID_POLLING = new Set<PollingRateHz>([125, 250, 500, 1000]);
 const VALID_SLEEP = new Set<SleepTimerMinutes>([0, 1, 3, 5, 15]);
+const VALID_BATTERY_POLL = new Set<BatteryPollIntervalSec>([0, 30, 60, 180, 300]);
 const VALID_LAYERS: LayerId[] = ['winBase', 'winFn', 'macBase', 'macFn'];
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -37,6 +39,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   reducedMotion: false,
   firmwareWriteProtection: true,
   showAllLayerBadges: true,
+  batteryPollIntervalSec: 60,
 };
 
 const VALID_ICONS = new Set<ProfileIconId>([
@@ -378,35 +381,47 @@ export function validateBackupRestore(raw: unknown): {
   error?: string;
 } {
   if (!raw || typeof raw !== 'object') {
-    return { ok: false, error: 'Backup file is empty or malformed JSON.' };
+    return {
+      ok: false,
+      error: 'This backup file is empty or damaged. Select a valid Lingbao MK75 backup file and try again.',
+    };
   }
 
   const obj = raw as Record<string, unknown>;
   if (obj.app !== 'lingbao-mk75') {
     return {
       ok: false,
-      error: 'Unrecognized backup file. Expected a Lingbao MK75 profile backup.',
+      error: 'This file is not a Lingbao MK75 backup. Choose a backup file exported from this configurator and try again.',
     };
   }
 
   if (typeof obj.schemaVersion !== 'number' || obj.schemaVersion < 1) {
-    return { ok: false, error: 'Missing or invalid backup schema version.' };
+    return {
+      ok: false,
+      error: 'This backup file is missing version information and cannot be loaded. Try a different backup file.',
+    };
   }
 
   if (obj.schemaVersion > CURRENT_BACKUP_SCHEMA_VERSION) {
     return {
       ok: false,
-      error: `Backup version v${obj.schemaVersion} is newer than supported v${CURRENT_BACKUP_SCHEMA_VERSION}. Please update this configurator.`,
+      error: 'This backup was saved by a newer version of the configurator. Refresh or update the app and try restoring again.',
     };
   }
 
   if (!obj.data || typeof obj.data !== 'object') {
-    return { ok: false, error: 'Backup file is missing profile data.' };
+    return {
+      ok: false,
+      error: 'No keyboard profiles were found inside this backup file. Select another backup file and try again.',
+    };
   }
 
   const validated = validateAndRecoverState(obj.data);
   if (validated.status === 'corrupted') {
-    return { ok: false, error: 'Backup profile structure is corrupted and cannot be restored.' };
+    return {
+      ok: false,
+      error: 'The profile data in this backup file is damaged and cannot be loaded. Choose an undamaged backup file and try again.',
+    };
   }
 
   const expectedHash =
@@ -415,7 +430,7 @@ export function validateBackupRestore(raw: unknown): {
   if (expectedHash && expectedHash !== actualHash) {
     return {
       ok: false,
-      error: 'Backup integrity check failed (file was modified or truncated).',
+      error: 'This backup file appears incomplete or edited outside the app, so it could not be loaded. Re-download the file or choose another backup.',
     };
   }
 
@@ -424,7 +439,7 @@ export function validateBackupRestore(raw: unknown): {
     state: validated.state,
     warning:
       validated.status === 'repaired'
-        ? 'Some invalid keycodes or out-of-range settings in the backup were automatically sanitized.'
+        ? 'Your backup was restored, and a few unsupported settings were safely reset to defaults.'
         : undefined,
   };
 }
@@ -446,6 +461,9 @@ export function validateSettings(raw: unknown): AppSettings {
       typeof o.firmwareWriteProtection === 'boolean' ? o.firmwareWriteProtection : true,
     showAllLayerBadges:
       typeof o.showAllLayerBadges === 'boolean' ? o.showAllLayerBadges : true,
+    batteryPollIntervalSec: VALID_BATTERY_POLL.has(o.batteryPollIntervalSec as BatteryPollIntervalSec)
+      ? (o.batteryPollIntervalSec as BatteryPollIntervalSec)
+      : 60,
   };
 }
 

@@ -217,14 +217,14 @@ export default function App() {
   useEffect(() => {
     if (initialLoad.recoveryStatus === 'corrupted') {
       notify(
-        'Configuration Recovered',
-        'Stored local profile data was corrupted and safely restored to factory defaults.',
+        'Profiles Restored to Defaults',
+        'Your saved profiles could not be read cleanly, so defaults were restored to keep the app working.',
         'warn'
       );
     } else if (initialLoad.recoveryStatus === 'repaired') {
       notify(
-        'Configuration Repaired',
-        'Out-of-range fields in your stored profile were automatically repaired.',
+        'Profile Settings Adjusted',
+        'A few saved profile values were out of range and have been safely reset to defaults.',
         'warn'
       );
     }
@@ -262,6 +262,11 @@ export default function App() {
     }
   }, [settings]);
 
+  // Sync configurable battery polling interval with singleton HID manager
+  useEffect(() => {
+    mk75HidService.setBatteryPollInterval(settings.batteryPollIntervalSec);
+  }, [settings.batteryPollIntervalSec]);
+
   // Persist local profile state immediately
   useEffect(() => {
     try {
@@ -274,13 +279,24 @@ export default function App() {
   const saveStateRef = useRef<SaveState>(saveState);
   saveStateRef.current = saveState;
 
-  // Subscribe to WebHID status changes & auto-detect authorized device
+  // Subscribe to singleton device status changes & auto-detect previously authorized keyboard
   useEffect(() => {
     const unsubStatus = mk75HidService.subscribeStatus((diag) => {
       setDiagnostics(diag);
-      if (diag.errorCode === 'DISCONNECTED' && saveStateRef.current === 'saving') {
+      if (diag.connected && diag.hasWritableVendorInterface && saveStateRef.current === 'failed') {
+        setSaveState('unsaved');
+        setLastSaveError(null);
+      }
+      if (
+        diag.errorCode === 'DISCONNECTED' &&
+        diag.connectionState !== 'reconnecting' &&
+        saveStateRef.current === 'saving'
+      ) {
         setSaveState('failed');
-        setLastSaveError(diag.lastError ?? 'Device disconnected during write.');
+        setLastSaveError(
+          diag.lastError ??
+            'Your keyboard disconnected while saving changes. Reconnect the device and try again.'
+        );
       }
     });
 
@@ -288,7 +304,7 @@ export default function App() {
       if (res.detected) {
         notify(
           'Keyboard Connected',
-          `Detected ${res.deviceName ?? 'Lingbao MK75'} via WebHID.`,
+          `Connected to ${res.deviceName ?? 'Lingbao MK75'}.`,
           'success'
         );
       }
@@ -317,10 +333,15 @@ export default function App() {
   const scheduleAutoSync = useCallback(
     (job: PendingSyncJob) => {
       if (!settings.autoSave) return;
-      if (!diagnostics.connected || !diagnostics.hasWritableVendorInterface) return;
 
       if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = window.setTimeout(async () => {
+        // Query live singleton handle state instead of relying on React render closures
+        const ready = await mk75HidService.ensureConnectedAndWritable();
+        if (!ready.ok) {
+          return;
+        }
+
         setSaveState('saving');
         setLastSaveError(null);
         let res: HidWriteResult;
@@ -355,16 +376,23 @@ export default function App() {
         }
 
         if (res.ok) {
+          res = await mk75HidService.commitFlash(job.slotIndex);
+        }
+
+        if (res.ok) {
           setSaveState('saved');
           setLastSyncedAt(formatClock());
           setLastSaveError(null);
         } else {
           setSaveState('failed');
-          setLastSaveError(res.error ?? 'Auto-save to hardware failed.');
+          setLastSaveError(
+            res.error ??
+              'Your latest change could not be saved to your keyboard. Check the connection and try again.'
+          );
         }
       }, 360);
     },
-    [settings.autoSave, diagnostics.connected, diagnostics.hasWritableVendorInterface]
+    [settings.autoSave]
   );
 
   const commitStateChange = useCallback(
@@ -512,9 +540,12 @@ export default function App() {
         setLastSaveError(null);
         notify(successTitle, successDetail, 'success');
       } else {
+        const friendlyMsg =
+          res.error ??
+          'Your settings could not be saved to the keyboard. Reconnect the device and try again.';
         setSaveState('failed');
-        setLastSaveError(res.error ?? 'Failed to write configuration to keyboard.');
-        notify('Save Failed', res.error ?? 'WebHID write failed.', 'error');
+        setLastSaveError(friendlyMsg);
+        notify('Could Not Save Settings', friendlyMsg, 'error');
       }
     },
     [notify]
@@ -523,27 +554,43 @@ export default function App() {
   const handleConnect = async () => {
     const res = await mk75HidService.connect();
     if (res.ok) {
+      setLastSaveError(null);
+      if (saveStateRef.current === 'failed') setSaveState('unsaved');
       notify(
         'Keyboard Connected',
-        `Paired ${res.deviceName ?? 'Lingbao MK75'} via WebHID.`,
+        `Connected to ${res.deviceName ?? 'Lingbao MK75'}.`,
         'success'
       );
     } else if (res.errorCode !== 'CANCELLED') {
-      notify('Connection Error', res.error ?? 'Failed to connect to MK75.', 'error');
+      notify(
+        'Could Not Connect',
+        res.error ??
+          'Your keyboard could not be reached. Check the cable or wireless receiver and try again.',
+        'error'
+      );
     }
   };
 
   const handleDisconnect = async () => {
     await mk75HidService.disconnect();
-    notify('Disconnected', 'MK75 disconnected cleanly.', 'info');
+    notify('Keyboard Disconnected', 'Your MK75 has been disconnected safely.', 'info');
   };
 
   const handleQueryDeviceAndBattery = async () => {
     const res = await mk75HidService.queryBatteryStatus(activeProfile.slotIndex);
     if (!res.ok) {
-      notify('Firmware Query Failed', res.error ?? 'Device did not respond to query.', 'error');
+      notify(
+        'Device Status Unavailable',
+        res.error ??
+          'Your keyboard did not reply to the status check. Make sure it is awake and try again.',
+        'error'
+      );
     } else {
-      notify('Firmware Telemetry Queried', 'Requested firmware and battery report from MK75.', 'info');
+      notify(
+        'Status Checked',
+        'Requested the latest firmware and battery status from your MK75.',
+        'info'
+      );
     }
   };
 
@@ -558,9 +605,12 @@ export default function App() {
     if (diagnostics.connected && diagnostics.hasWritableVendorInterface) {
       const res = await mk75HidService.switchProfile(target.slotIndex);
       if (!res.ok) {
+        const friendlyMsg =
+          res.error ??
+          'Could not switch profiles on your keyboard. Check your connection and try again.';
         setSaveState('failed');
-        setLastSaveError(res.error ?? 'Failed to switch profile on keyboard.');
-        notify('Profile Switch Failed', res.error ?? 'Unable to switch hardware slot.', 'error');
+        setLastSaveError(friendlyMsg);
+        notify('Could Not Switch Profile', friendlyMsg, 'error');
       } else {
         setLastSyncedAt(formatClock());
         setLastSaveError(null);
@@ -898,28 +948,27 @@ export default function App() {
     [activeProfile.performance, activeProfile.slotIndex, updateActiveProfile, scheduleAutoSync]
   );
 
-  // Real hardware write handlers
-  const ensureCanWrite = (): boolean => {
-    if (!diagnostics.connected) {
-      const msg = 'No keyboard connected. Connect your Lingbao MK75 first.';
-      setSaveState('failed');
-      setLastSaveError(msg);
-      notify('Keyboard Disconnected', msg, 'error');
-      return false;
-    }
-    if (!diagnostics.hasWritableVendorInterface) {
+  // Real hardware write handlers with silent singleton handle verification & recovery
+  const ensureCanWriteAsync = async (): Promise<boolean> => {
+    const ready = await mk75HidService.ensureConnectedAndWritable();
+    if (!ready.ok) {
       const msg =
-        'Paired HID interface is read-only. Reconnect and select the vendor configuration interface (0xFF00).';
+        ready.error ??
+        'Your keyboard is not connected yet. Connect your Lingbao MK75 first, then try saving again.';
+      const title =
+        ready.errorCode === 'UNSUPPORTED_INTERFACE'
+          ? 'Configuration Access Needed'
+          : 'Keyboard Not Connected';
       setSaveState('failed');
       setLastSaveError(msg);
-      notify('Unsupported HID Interface', msg, 'error');
+      notify(title, msg, 'error');
       return false;
     }
     return true;
   };
 
   const executeProfileSync = async (profileToSync: MK75Profile) => {
-    if (!ensureCanWrite()) return;
+    if (!(await ensureCanWriteAsync())) return;
     if (autoSyncTimerRef.current) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -934,16 +983,17 @@ export default function App() {
     );
   };
 
-  const handleSaveProfileToDevice = (profileId?: string) => {
+  const handleSaveProfileToDevice = async (profileId?: string) => {
     const target = profileId
       ? state.profiles.find((p) => p.id === profileId) ?? activeProfile
       : activeProfile;
 
-    if (!ensureCanWrite()) return;
-    if (diagnostics.firmwareSupported === false) {
+    if (!(await ensureCanWriteAsync())) return;
+    const liveDiag = mk75HidService.getDiagnostics();
+    if (liveDiag.firmwareSupported === false) {
       setConfirmPrompt({
         title: 'Firmware Version Warning',
-        description: `Detected firmware ${diagnostics.firmwareVersion} may differ from MK75 v1.x protocol. Proceed writing ${target.name} to Slot ${target.slotIndex + 1}?`,
+        description: `Detected firmware ${liveDiag.firmwareVersion} may differ from MK75 v1.x protocol. Proceed writing ${target.name} to Slot ${target.slotIndex + 1}?`,
         confirmLabel: 'Proceed & Save',
         tone: 'warn',
         onConfirm: () => {
@@ -966,12 +1016,12 @@ export default function App() {
         },
       });
     } else {
-      executeProfileSync(target);
+      await executeProfileSync(target);
     }
   };
 
   const handleSaveLayerToDevice = async () => {
-    if (!ensureCanWrite()) return;
+    if (!(await ensureCanWriteAsync())) return;
     if (autoSyncTimerRef.current) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -1000,7 +1050,7 @@ export default function App() {
   };
 
   const handleSaveKnobToDevice = async () => {
-    if (!ensureCanWrite()) return;
+    if (!(await ensureCanWriteAsync())) return;
     if (autoSyncTimerRef.current) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -1025,7 +1075,7 @@ export default function App() {
   };
 
   const handleSaveLightingToDevice = async () => {
-    if (!ensureCanWrite()) return;
+    if (!(await ensureCanWriteAsync())) return;
     if (autoSyncTimerRef.current) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -1056,7 +1106,7 @@ export default function App() {
   };
 
   const handleUploadMacro = async (macro: MacroDefinition) => {
-    if (!ensureCanWrite()) return;
+    if (!(await ensureCanWriteAsync())) return;
     if (autoSyncTimerRef.current) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -1077,7 +1127,7 @@ export default function App() {
   };
 
   const handleSavePerformanceToDevice = async () => {
-    if (!ensureCanWrite()) return;
+    if (!(await ensureCanWriteAsync())) return;
     if (autoSyncTimerRef.current) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -1117,7 +1167,11 @@ export default function App() {
     const file = ev.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      notify('Restore Rejected', 'Backup file exceeds 2 MB limit.', 'error');
+      notify(
+        'File Too Large',
+        'Backup files must be under 2 MB. Choose a valid Lingbao MK75 backup file and try again.',
+        'error'
+      );
       ev.target.value = '';
       return;
     }
@@ -1128,17 +1182,25 @@ export default function App() {
         const parsed = JSON.parse(String(reader.result));
         const res = validateBackupRestore(parsed);
         if (!res.ok || !res.state) {
-          notify('Restore Failed', res.error ?? 'Invalid backup file.', 'error');
+          notify(
+            'Could Not Restore Backup',
+            res.error ?? 'This backup file could not be loaded. Choose another backup file and try again.',
+            'error'
+          );
           return;
         }
         commitStateChange(() => res.state!);
         notify(
-          res.warning ? 'Backup Restored with Repairs' : 'Backup Restored',
-          res.warning ?? 'Profile configuration restored. Save to apply to hardware.',
+          res.warning ? 'Backup Restored with Adjustments' : 'Backup Restored',
+          res.warning ?? 'Your profiles were restored. Click Save To Device to apply them to your keyboard.',
           res.warning ? 'warn' : 'success'
         );
       } catch {
-        notify('Restore Failed', 'File is not valid JSON and cannot be restored.', 'error');
+        notify(
+          'Could Not Read Backup File',
+          'This file could not be opened as a backup. Select a valid Lingbao MK75 backup file and try again.',
+          'error'
+        );
       }
     };
     reader.readAsText(file);
@@ -1192,7 +1254,7 @@ export default function App() {
     setConfirmPrompt({
       title: 'Factory Reset Keyboard',
       description:
-        'Wipe all custom profiles, keymap layers, rotary knob bindings, lighting settings, and macros back to factory defaults? If connected, a full EEPROM factory reset will be sent to the keyboard.',
+        'Restore all profiles, key mappings, rotary knob actions, lighting settings, and macros back to factory defaults? If your keyboard is connected, its onboard memory will be reset too.',
       confirmLabel: 'Factory Reset',
       tone: 'danger',
       onConfirm: async () => {
@@ -1212,14 +1274,14 @@ export default function App() {
           applyHidWriteOutcome(
             res,
             'Factory Reset Complete',
-            'Keyboard EEPROM and all local profiles restored to factory defaults.'
+            'Your keyboard onboard memory and all local profiles have been restored to factory defaults.'
           );
         } else {
           setSaveState('saved');
           setLastSyncedAt(null);
           notify(
-            'Local Factory Reset',
-            'All local profiles reset to factory defaults. Connect MK75 to reset keyboard EEPROM.',
+            'Profiles Reset Locally',
+            'All local profiles were reset to factory defaults. Connect your MK75 to reset the keyboard memory too.',
             'info'
           );
         }
@@ -1301,7 +1363,7 @@ export default function App() {
             <div className="text-sm font-bold tracking-tight text-[var(--text-primary)] truncate">
               {t('brand')}
             </div>
-            <div className="text-[10px] text-[var(--text-muted)]">WebHID Configurator</div>
+            <div className="text-[10px] text-[var(--text-muted)]">Keyboard Configurator</div>
           </div>
         </div>
 
@@ -1391,35 +1453,25 @@ export default function App() {
               </span>
               <span
                 className={`font-mono ${
-                  diagnostics.connected
-                    ? 'text-[var(--accent-emerald)]'
-                    : diagnostics.connectionState === 'error'
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-[var(--text-muted)]'
+                  diagnostics.connectionState === 'reconnecting'
+                    ? 'text-[var(--accent-amber)]'
+                    : diagnostics.connected
+                      ? 'text-[var(--accent-emerald)]'
+                      : diagnostics.connectionState === 'error'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-[var(--text-muted)]'
                 }`}
               >
-                {diagnostics.connected
-                  ? `${diagnostics.transportLabel ?? 'WebHID'} Connected`
-                  : diagnostics.connectionState === 'connecting'
-                    ? 'Connecting...'
-                    : 'Disconnected'}
+                {diagnostics.connectionState === 'reconnecting'
+                  ? 'Reconnecting...'
+                  : diagnostics.connectionState === 'syncing'
+                    ? 'Syncing...'
+                    : diagnostics.connected
+                      ? `${diagnostics.transportLabel ?? 'Wired'} Connected`
+                      : diagnostics.connectionState === 'connecting'
+                        ? 'Connecting...'
+                        : 'Disconnected'}
               </span>
-
-              {diagnostics.connected && diagnostics.batteryPct !== null && (
-                <>
-                  <span className="text-[var(--text-muted)]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-mono text-[var(--accent-emerald)] tabular-nums">
-                    {diagnostics.batteryCharging ? (
-                      <BatteryCharging className="w-3.5 h-3.5" />
-                    ) : (
-                      <Battery className="w-3.5 h-3.5" />
-                    )}
-                    {diagnostics.batteryPct}%
-                  </span>
-                </>
-              )}
             </div>
 
             {/* Developer GitHub Profile Link Beside Branding / Header Title */}
@@ -1448,8 +1500,41 @@ export default function App() {
             </a>
           </div>
 
-          {/* Right: Undo/Redo, 4-State Save Button, Notifications, Connect */}
+          {/* Right: Battery %, Undo/Redo, 4-State Save Button, Notifications, Connect */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {diagnostics.connected && diagnostics.batteryPct !== null && (
+              <button
+                type="button"
+                onClick={handleQueryDeviceAndBattery}
+                title={`${
+                  diagnostics.batteryCharging
+                    ? 'Charging'
+                    : diagnostics.batteryCharging === false
+                      ? 'On Battery'
+                      : 'Battery Level'
+                }${diagnostics.batteryLastUpdated ? ` · Updated ${diagnostics.batteryLastUpdated}` : ''} · Click to refresh`}
+                aria-label={`Keyboard battery ${diagnostics.batteryPct}%${
+                  diagnostics.batteryCharging ? ', charging' : ''
+                }. Click to refresh.`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border tabular-nums transition-colors whitespace-nowrap ${
+                  diagnostics.batteryCharging
+                    ? 'bg-emerald-500/12 border-emerald-500/40 text-[var(--accent-emerald)] hover:bg-emerald-500/20'
+                    : diagnostics.batteryPct <= 15
+                      ? 'bg-rose-500/12 border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'
+                      : diagnostics.batteryPct <= 30
+                        ? 'bg-amber-500/12 border-amber-500/40 text-[var(--accent-amber)] hover:bg-amber-500/20'
+                        : 'bg-emerald-500/12 border-emerald-500/40 text-[var(--accent-emerald)] hover:bg-emerald-500/20'
+                }`}
+              >
+                {diagnostics.batteryCharging ? (
+                  <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Battery className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{diagnostics.batteryPct}%</span>
+              </button>
+            )}
+
             <div className="flex items-center bg-[var(--bg-panel)] p-0.5 rounded-lg border border-[var(--border-subtle)]">
               <button
                 type="button"
@@ -1519,12 +1604,20 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                disabled={!webHidSupported || diagnostics.connectionState === 'connecting'}
+                disabled={
+                  !webHidSupported ||
+                  diagnostics.connectionState === 'connecting' ||
+                  diagnostics.connectionState === 'reconnecting'
+                }
                 onClick={handleConnect}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-45 whitespace-nowrap"
               >
                 <Usb className="w-3.5 h-3.5" />
-                {diagnostics.connectionState === 'connecting' ? t('connecting') : t('connectKeyboard')}
+                {diagnostics.connectionState === 'reconnecting'
+                  ? 'Reconnecting...'
+                  : diagnostics.connectionState === 'connecting'
+                    ? t('connecting')
+                    : t('connectKeyboard')}
               </button>
             )}
           </div>
@@ -1556,38 +1649,58 @@ export default function App() {
           })}
         </nav>
 
-        {/* Save Failure / Disconnect Recovery Banner */}
-        {saveState === 'failed' && lastSaveError && (
+        {/* Save Failure / Connection Recovery Banner */}
+        {saveState === 'failed' && lastSaveError && diagnostics.connectionState !== 'reconnecting' && (
           <div
             role="alert"
-            className="bg-rose-500/12 border-b border-rose-500/35 px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            className="bg-rose-500/12 border-b border-rose-500/35 px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
           >
             <div className="flex items-center gap-2 text-rose-800 dark:text-rose-200">
               <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-              <span>
-                <strong>Save Failed:</strong> {lastSaveError}
-              </span>
+              <span>{lastSaveError}</span>
             </div>
-            <div className="flex items-center gap-2">
-              {!diagnostics.connected ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {!diagnostics.connected ||
+              diagnostics.errorCode === 'PERMISSION_REVOKED' ||
+              diagnostics.errorCode === 'UNSUPPORTED_INTERFACE' ? (
                 <button
                   type="button"
                   onClick={handleConnect}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-rose-500 text-white font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold"
                 >
-                  <Usb className="w-3 h-3" />
+                  <Usb className="w-3.5 h-3.5" />
                   Reconnect Keyboard
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => executeProfileSync(activeProfile)}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-rose-500 text-white font-semibold"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  Retry Save
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => executeProfileSync(activeProfile)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Retry Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConnect}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-medium hover:border-[var(--accent-primary)]"
+                  >
+                    <Usb className="w-3.5 h-3.5" />
+                    Reconnect
+                  </button>
+                </>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  setLastSaveError(null);
+                  setSaveState('unsaved');
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] font-medium"
+              >
+                Dismiss
+              </button>
             </div>
           </div>
         )}

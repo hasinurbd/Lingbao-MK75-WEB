@@ -202,7 +202,7 @@ export const KEYCODES: KeycodeDef[] = [
   { id: 'MK_SPDU', label: 'RGB Spd+', hidCode: 0x6014, category: 'mk75', description: 'Animation Speed Up' },
   { id: 'MK_SPDD', label: 'RGB Spd-', hidCode: 0x6015, category: 'mk75', description: 'Animation Speed Down' },
   { id: 'MK_SIDE', label: 'Side RGB', hidCode: 0x6016, category: 'mk75', description: 'Cycle Dual Side Light Strips' },
-  { id: 'MK_RST', label: 'Factory', hidCode: 0x60ff, category: 'mk75', description: 'Hold 3s to Reset MK75 EEPROM' },
+  { id: 'MK_RST', label: 'Factory', hidCode: 0x60ff, category: 'mk75', description: 'Hold 3s to Factory Reset Keyboard' },
 
   // Layers & Macros
   { id: 'MO_1', label: 'Fn / MO(1)', hidCode: 0x5201, category: 'layers', description: 'Momentary Fn Layer 1' },

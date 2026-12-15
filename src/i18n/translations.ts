@@ -16,7 +16,7 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     saveSaved: 'Saved To Device',
     saveUnsaved: 'Unsaved Changes',
     saveSaving: 'Saving',
-    saveFailed: 'Save Failed',
+    saveFailed: 'Could Not Save',
     saveAction: 'Save to Device',
     undo: 'Undo',
     redo: 'Redo',

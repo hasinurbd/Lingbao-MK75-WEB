@@ -14,6 +14,7 @@ export type ConnectionState =
   | 'disconnected'
   | 'connecting'
   | 'connected'
+  | 'reconnecting'
   | 'syncing'
   | 'error';
 
@@ -39,6 +40,7 @@ export type AppTheme = 'dark' | 'light' | 'system';
 export type LayoutDensity = 'comfortable' | 'compact';
 export type AppLanguage = 'en' | 'es' | 'de' | 'ja';
 export type ProfileIconId = 'briefcase' | 'gamepad' | 'music' | 'code' | 'sparkles' | 'layers';
+export type BatteryPollIntervalSec = 30 | 60 | 180 | 300 | 0;
 
 export interface AppSettings {
   theme: AppTheme;
@@ -49,6 +51,7 @@ export interface AppSettings {
   reducedMotion: boolean;
   firmwareWriteProtection: boolean;
   showAllLayerBadges: boolean;
+  batteryPollIntervalSec: BatteryPollIntervalSec;
 }
 
 export interface NotificationEntry {

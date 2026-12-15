@@ -10,6 +10,7 @@ import {
   AppLanguage,
   AppSettings,
   AppTheme,
+  BatteryPollIntervalSec,
   DeviceDiagnostics,
   LayoutDensity,
   PerformanceConfig,
@@ -37,6 +38,13 @@ const SLEEP_OPTIONS: Array<{ value: SleepTimerMinutes; label: string }> = [
   { value: 5, label: '5 min' },
   { value: 15, label: '15 min' },
   { value: 0, label: 'Never' },
+];
+const BATTERY_POLL_OPTIONS: Array<{ value: BatteryPollIntervalSec; label: string }> = [
+  { value: 30, label: '30s' },
+  { value: 60, label: '1 min' },
+  { value: 180, label: '3 min' },
+  { value: 300, label: '5 min' },
+  { value: 0, label: 'Manual' },
 ];
 
 const SettingsTabComponent: React.FC<SettingsTabProps> = ({
@@ -180,6 +188,38 @@ const SettingsTabComponent: React.FC<SettingsTabProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[var(--text-secondary)]">Battery Status Polling</span>
+              <span className="font-mono text-[var(--accent-primary)] tabular-nums">
+                {settings.batteryPollIntervalSec === 0
+                  ? 'Manual only'
+                  : settings.batteryPollIntervalSec < 60
+                    ? `Every ${settings.batteryPollIntervalSec}s`
+                    : `Every ${settings.batteryPollIntervalSec / 60}m`}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {BATTERY_POLL_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onUpdateSettings({ batteryPollIntervalSec: opt.value })}
+                  className={`py-2 rounded-lg text-[11px] font-mono border transition-colors ${
+                    settings.batteryPollIntervalSec === opt.value
+                      ? 'bg-[var(--accent-primary)]/15 border-[var(--accent-primary)] text-[var(--accent-primary)] font-semibold'
+                      : 'bg-[var(--bg-panel-alt)] border-[var(--border-subtle)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Longer intervals or Manual reduce wireless wakeups to extend battery life.
+            </p>
           </div>
         </div>
 

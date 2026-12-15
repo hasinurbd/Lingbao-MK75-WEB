@@ -2,6 +2,8 @@ import React, { memo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Check,
+  Copy,
   Disc,
   HardDriveDownload,
   Keyboard,
@@ -60,40 +62,54 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
   onOpenKeymapEditor,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard?.writeText(window.location.href);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2500);
+    } catch {
+      // Clipboard access unavailable
+    }
+  };
 
   const isConnecting = diagnostics.connectionState === 'connecting';
+  const isReconnecting = diagnostics.connectionState === 'reconnecting';
   const isSyncing = diagnostics.connectionState === 'syncing';
   const canWriteHardware = diagnostics.connected && diagnostics.hasWritableVendorInterface;
   const hasRealBattery = diagnostics.connected && diagnostics.batteryPct !== null;
   const modeMeta = LIGHTING_MODES.find((m) => m.id === activeProfile.rgb.mode);
   const knobPressDef = getKeycodeDef(activeProfile.knob.winBase.press);
 
-  const connectionStatusText = diagnostics.connected
-    ? isSyncing
-      ? `Syncing via ${diagnostics.transportLabel ?? 'WebHID'}`
-      : `Connected via ${diagnostics.transportLabel ?? 'WebHID'}`
-    : isConnecting
-      ? 'Connecting...'
-      : diagnostics.connectionState === 'error'
-        ? 'Connection Error'
-        : 'Disconnected';
+  const connectionStatusText = isReconnecting
+    ? 'Reconnecting...'
+    : diagnostics.connected
+      ? isSyncing
+        ? `Syncing (${diagnostics.transportLabel ?? 'Wired'})`
+        : `Connected (${diagnostics.transportLabel ?? 'Wired'})`
+      : isConnecting
+        ? 'Connecting...'
+        : diagnostics.connectionState === 'error'
+          ? 'Could Not Connect'
+          : 'Disconnected';
 
   const lastSyncLabel =
     saveState === 'saving'
       ? 'Saving'
       : saveState === 'failed'
-        ? 'Save Failed'
+        ? 'Could Not Save'
         : saveState === 'unsaved'
           ? 'Unsaved Changes'
           : lastSyncedAt
             ? 'Saved To Device'
             : diagnostics.connected
               ? 'Ready to Sync'
-              : 'Local Draft';
+              : 'Saved Locally';
 
   const lastSyncDetail =
     saveState === 'failed'
-      ? 'Retry write required'
+      ? 'Action needed'
       : lastSyncedAt
         ? `Last synced ${lastSyncedAt}`
         : autoSave
@@ -102,19 +118,31 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Real Hardware Error / Warning Banners */}
+      {/* Clear User-Friendly Hardware Error Banners with CTAs */}
       {!webHidSupported && (
         <div
           role="alert"
-          className="rounded-xl bg-rose-500/10 border border-rose-500/35 p-4 text-xs flex items-start gap-3"
+          className="rounded-xl bg-rose-500/10 border border-rose-500/35 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
         >
-          <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <div className="font-semibold text-rose-700 dark:text-rose-300">WebHID Unsupported in Current Browser</div>
-            <p className="text-[var(--text-secondary)]">
-              Direct hardware communication requires desktop Google Chrome or Microsoft Edge over HTTPS.
-            </p>
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-rose-700 dark:text-rose-300">
+                Browser Not Supported
+              </div>
+              <p className="text-[var(--text-secondary)]">
+                This browser cannot connect directly to your keyboard. Open this page in desktop Google Chrome or Microsoft Edge to customize your MK75.
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={handleCopyUrl}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)] whitespace-nowrap shrink-0"
+          >
+            {linkCopied ? <Check className="w-3.5 h-3.5 text-[var(--accent-emerald)]" /> : <Copy className="w-3.5 h-3.5" />}
+            {linkCopied ? 'Link Copied' : 'Copy Link for Chrome'}
+          </button>
         </div>
       )}
 
@@ -127,24 +155,25 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
             <AlertTriangle className="w-4 h-4 text-[var(--accent-amber)] shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="font-semibold text-[var(--text-primary)]">
-                Read-Only HID Interface Selected
+                Keyboard Connected in Read-Only Mode
               </div>
               <p className="text-[var(--text-secondary)]">
-                Reconnect and choose the MK75 vendor configuration interface (0xFF00) to write settings to hardware memory.
+                The selected keyboard channel only supports typing and cannot save settings. Reconnect and select the MK75 configuration option in the browser list.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onConnect}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--accent-amber)] text-black whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--accent-amber)] text-black whitespace-nowrap shrink-0"
           >
-            Reconnect Vendor Interface
+            <Usb className="w-3.5 h-3.5" />
+            Reconnect Keyboard
           </button>
         </div>
       )}
 
-      {diagnostics.lastError && !diagnostics.connected && (
+      {diagnostics.lastError && !diagnostics.connected && !isReconnecting && (
         <div
           role="alert"
           className="rounded-xl bg-rose-500/10 border border-rose-500/35 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
@@ -154,12 +183,25 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
             <div className="space-y-0.5">
               <div className="font-semibold text-rose-700 dark:text-rose-300">
                 {diagnostics.errorCode === 'PERMISSION_REVOKED'
-                  ? 'Browser WebHID Permission Required'
-                  : 'Hardware Connection Error'}
+                  ? 'Keyboard Access Needed'
+                  : diagnostics.errorCode === 'DISCONNECTED'
+                    ? 'Keyboard Disconnected'
+                    : 'Could Not Connect to Keyboard'}
               </div>
               <p className="text-[var(--text-secondary)]">{diagnostics.lastError}</p>
             </div>
           </div>
+          {webHidSupported && (
+            <button
+              type="button"
+              disabled={isConnecting}
+              onClick={onConnect}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Usb className="w-3.5 h-3.5" />
+              Reconnect Keyboard
+            </button>
+          )}
         </div>
       )}
 
@@ -190,12 +232,12 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
                 <span
                   className={`font-medium ${
-                    diagnostics.connected
-                      ? 'text-[var(--accent-emerald)]'
-                      : diagnostics.connectionState === 'error'
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : isConnecting
-                          ? 'text-[var(--accent-amber)]'
+                    isReconnecting || isConnecting
+                      ? 'text-[var(--accent-amber)]'
+                      : diagnostics.connected
+                        ? 'text-[var(--accent-emerald)]'
+                        : diagnostics.connectionState === 'error'
+                          ? 'text-rose-600 dark:text-rose-400'
                           : 'text-[var(--text-muted)]'
                   }`}
                 >
@@ -219,8 +261,8 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
 
               <p className="text-sm text-[var(--text-secondary)] max-w-xl leading-relaxed">
                 {diagnostics.connected
-                  ? 'Connected over WebHID. Manage onboard profiles, RGB illumination, 5-action rotary encoder controls, and macros.'
-                  : 'Connect your Lingbao MK75 via USB-C or 2.4GHz wireless receiver to sync profiles, lighting, rotary knob controls, and key bindings to hardware.'}
+                  ? 'Connected to your Lingbao MK75. Customize onboard profiles, RGB lighting, rotary knob actions, and macros.'
+                  : 'Connect your Lingbao MK75 via USB-C or 2.4GHz wireless receiver to save profiles, lighting, knob actions, and key mappings to your keyboard.'}
               </p>
             </div>
 
@@ -245,14 +287,14 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="text-sm font-semibold font-mono text-[var(--text-primary)] tabular-nums">
                     {diagnostics.connected
-                      ? diagnostics.firmwareVersion ?? 'Awaiting report'
+                      ? diagnostics.firmwareVersion ?? 'Reading...'
                       : 'Disconnected'}
                   </span>
                   {canWriteHardware && (
                     <button
                       type="button"
                       onClick={onQueryDevice}
-                      aria-label="Query firmware and battery status"
+                      aria-label="Refresh firmware and battery status"
                       title="Refresh firmware and battery status"
                       className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--accent-primary)]"
                     >
@@ -263,9 +305,9 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
                 <div className="text-xs text-[var(--text-muted)]">
                   {diagnostics.connected
                     ? diagnostics.firmwareSupported === false
-                      ? 'Unsupported firmware version'
+                      ? 'Firmware update may be needed'
                       : '75% Exploded Layout'
-                    : 'Pair via WebHID'}
+                    : 'Connect your keyboard'}
                 </div>
               </div>
 
@@ -283,10 +325,10 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
                   </div>
                   <div className="text-xs text-[var(--text-muted)]">
                     {diagnostics.batteryCharging
-                      ? `Charging · ${diagnostics.batteryLastUpdated ?? 'HID'}`
+                      ? `Charging · ${diagnostics.batteryLastUpdated ?? 'Live'}`
                       : diagnostics.batteryCharging === false
-                        ? `On Battery · ${diagnostics.batteryLastUpdated ?? 'HID'}`
-                        : `Firmware · ${diagnostics.batteryLastUpdated ?? 'HID'}`}
+                        ? `On Battery · ${diagnostics.batteryLastUpdated ?? 'Live'}`
+                        : `Firmware · ${diagnostics.batteryLastUpdated ?? 'Live'}`}
                   </div>
                 </div>
               )}
@@ -315,14 +357,14 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
               {!diagnostics.connected ? (
                 <button
                   type="button"
-                  disabled={!webHidSupported || isConnecting}
+                  disabled={!webHidSupported || isConnecting || isReconnecting}
                   onClick={onConnect}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-95 disabled:opacity-45 whitespace-nowrap shrink-0"
                 >
-                  {isConnecting ? (
+                  {isConnecting || isReconnecting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Connecting...
+                      {isReconnecting ? 'Reconnecting...' : 'Connecting...'}
                     </>
                   ) : (
                     <>
@@ -372,7 +414,19 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
             </div>
 
             {lastSaveError && saveState === 'failed' && (
-              <div className="text-xs text-rose-600 dark:text-rose-400">{lastSaveError}</div>
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-2.5 text-xs text-rose-700 dark:text-rose-300"
+              >
+                <span>{lastSaveError}</span>
+                <button
+                  type="button"
+                  onClick={canWriteHardware ? onSaveAllToDevice : onConnect}
+                  className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white font-semibold whitespace-nowrap shrink-0"
+                >
+                  {canWriteHardware ? 'Retry Save' : 'Reconnect Keyboard'}
+                </button>
+              </div>
             )}
           </div>
         </div>

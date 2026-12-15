@@ -246,6 +246,7 @@ const KeymapTabComponent: React.FC<KeymapTabProps> = ({
 
         <div className="flex items-center gap-2 text-xs">
           <span
+            title={lastSaveError ?? undefined}
             className={`font-medium ${
               saveState === 'failed'
                 ? 'text-rose-600 dark:text-rose-400'
@@ -257,22 +258,28 @@ const KeymapTabComponent: React.FC<KeymapTabProps> = ({
             }`}
           >
             {saveState === 'failed'
-              ? lastSaveError ?? 'Save Failed'
+              ? 'Could Not Save'
               : saveState === 'unsaved'
                 ? 'Unsaved Changes'
                 : saveState === 'saving'
                   ? 'Saving'
                   : 'Saved To Device'}
           </span>
-          {saveState === 'unsaved' && isConnected && hasWritableInterface && (
-            <button
-              type="button"
-              onClick={onSaveProfileToDevice}
-              className="px-2.5 py-1 rounded-lg font-semibold bg-[var(--accent-amber)] text-black"
-            >
-              Commit Now
-            </button>
-          )}
+          {(saveState === 'unsaved' || saveState === 'failed') &&
+            isConnected &&
+            hasWritableInterface && (
+              <button
+                type="button"
+                onClick={onSaveProfileToDevice}
+                className={`px-2.5 py-1 rounded-lg font-semibold ${
+                  saveState === 'failed'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-[var(--accent-amber)] text-black'
+                }`}
+              >
+                {saveState === 'failed' ? 'Retry Save' : 'Commit Now'}
+              </button>
+            )}
         </div>
       </div>
 
