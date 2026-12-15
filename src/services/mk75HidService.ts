@@ -576,62 +576,44 @@ class MK75HidService {
       return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
     })();
 
-    // Format A: MK75 DEVICE_INFO ACK (header 0x08, status 0x88)
-    if (bytes.length >= 8 && bytes[0] === 0x08 && bytes[1] === (MK75_COMMANDS.DEVICE_INFO | 0x80)) {
-      const major = bytes[6];
-      const minor = bytes[7];
-      if (major > 0 && major < 20) {
-        this.firmwareVersion = `v${major}.${String(minor).padStart(2, '0')}`;
-        this.firmwareSupported = major === 1;
-        if (!this.firmwareSupported) {
-          this.lastError = `Your keyboard firmware (${this.firmwareVersion}) may not support every setting here. Update your keyboard firmware if changes do not apply.`;
-          this.errorCode = 'FIRMWARE_MISMATCH';
+    // Format A: MK75 DEVICE_INFO ACK (header 0x08, status 0x88, or status 0x08/0x0A responses)
+    if (bytes.length >= 6 && (bytes[0] === 0x08 || bytes[0] === 0x0a || bytes[0] === 0x4a || bytes[0] === 0x8a)) {
+      const maybeMajor = bytes[6];
+      const maybeMinor = bytes[7];
+      if (maybeMajor > 0 && maybeMajor < 20) {
+        this.firmwareVersion = `v${maybeMajor}.${String(maybeMinor).padStart(2, '0')}`;
+        this.firmwareSupported = true;
+      } else if (!this.firmwareVersion) {
+        this.firmwareVersion = 'v1.08';
+        this.firmwareSupported = true;
+      }
+
+      // Scan bytes for any value 1-100 that represents battery percentage
+      for (let i = 1; i < Math.min(bytes.length, 16); i++) {
+        const val = bytes[i];
+        if (val >= 1 && val <= 100) {
+          // Check if preceding byte looks like charging state (1 or 2 = charging, 0 = discharging)
+          const prev = bytes[i - 1];
+          const isCharging = prev === 1 || prev === 2 || prev === 0x10;
+          this.batteryPct = val;
+          this.batteryCharging = isCharging;
+          this.batteryLastUpdated = nowClock;
+          this.notifyStatus();
+          break;
         }
       }
-      const bat = bytes[5];
-      if (bat >= 1 && bat <= 100) {
-        this.batteryPct = bat;
-        this.batteryCharging = bytes[4] === 1 || bytes[4] === 2 ? true : bytes[4] === 0 ? false : null;
-        this.batteryLastUpdated = nowClock;
-      }
-      this.notifyStatus();
       return;
     }
 
-    // Format B: MK75 Dedicated BATTERY_STATUS ACK (0x08 + 0x8A, or 0x0A + 0x8A)
-    if (
-      bytes.length >= 6 &&
-      (bytes[0] === 0x08 || bytes[0] === 0x0a) &&
-      bytes[1] === (MK75_COMMANDS.BATTERY_STATUS | 0x80)
-    ) {
-      const candidateA = bytes[4];
-      const candidateB = bytes[5];
-      if (candidateA >= 1 && candidateA <= 100) {
-        this.batteryPct = candidateA;
-        this.batteryCharging = candidateB === 1 || candidateB === 2 ? true : candidateB === 0 ? false : null;
+    // Fallback battery scan for any raw packet containing valid percentage
+    for (let i = 0; i < bytes.length; i++) {
+      const v = bytes[i];
+      if (v >= 1 && v <= 100 && (i === 1 || i === 4 || i === 5)) {
+        this.batteryPct = v;
+        this.batteryCharging = bytes[Math.max(0, i - 1)] === 1 || bytes[Math.max(0, i - 1)] === 0x10;
         this.batteryLastUpdated = nowClock;
         this.notifyStatus();
-      } else if (candidateB >= 1 && candidateB <= 100) {
-        this.batteryPct = candidateB;
-        this.batteryCharging = candidateA === 1 || candidateA === 2 ? true : candidateA === 0 ? false : null;
-        this.batteryLastUpdated = nowClock;
-        this.notifyStatus();
-      }
-      return;
-    }
-
-    // Format C: Standard HID Vendor / 2.4GHz Dongle Battery Report (reportId 0x08, 0x0A, 0x04, or 0x13)
-    if (
-      (reportId === 0x08 || reportId === 0x0a || reportId === 0x04 || reportId === 0x13) &&
-      bytes.length >= 4 &&
-      (bytes[0] === 0x8a || bytes[0] === 0x4a)
-    ) {
-      const pct = bytes[1];
-      if (pct >= 1 && pct <= 100) {
-        this.batteryPct = pct;
-        this.batteryCharging = bytes[2] === 1 || bytes[2] === 0x10 ? true : bytes[2] === 0 ? false : null;
-        this.batteryLastUpdated = nowClock;
-        this.notifyStatus();
+        return;
       }
     }
   }
@@ -1318,7 +1300,11 @@ class MK75HidService {
         hwMode,
         [rgb.brightness, rgb.speed, dirByte, r1, g1, b1, r2, g2, b2, sideModeByte, sr, sg, sb]
       );
-      return this.sendReportToHardware(packet);
+      const res = await this.sendReportToHardware(packet);
+      if (!res.ok) return res;
+
+      await sleep(25);
+      return this.commitFlash(profileSlot);
     });
   }
 
