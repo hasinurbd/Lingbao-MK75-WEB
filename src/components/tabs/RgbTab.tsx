@@ -400,7 +400,7 @@ const RgbTabComponent: React.FC<RgbTabProps> = ({
                 <button
                   type="button"
                   onClick={onRequestClearPerKey}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs bg-[var(--bg-panel-alt)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-rose-400"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs bg-[var(--bg-panel-alt)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400"
                 >
                   <Eraser className="w-3 h-3" />
                   Clear

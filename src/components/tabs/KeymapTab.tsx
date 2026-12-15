@@ -248,7 +248,7 @@ const KeymapTabComponent: React.FC<KeymapTabProps> = ({
           <span
             className={`font-medium ${
               saveState === 'failed'
-                ? 'text-rose-400'
+                ? 'text-rose-600 dark:text-rose-400'
                 : saveState === 'unsaved'
                   ? 'text-[var(--accent-amber)]'
                   : saveState === 'saving'

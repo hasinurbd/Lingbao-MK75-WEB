@@ -402,7 +402,7 @@ const ProfilesTabComponent: React.FC<ProfilesTabProps> = ({
                       onClick={() => onRequestDeleteProfile(profile)}
                       aria-label={`Delete ${profile.name}`}
                       title={profiles.length <= 1 ? 'Cannot delete last profile' : 'Delete profile'}
-                      className="p-1.5 rounded-lg bg-[var(--bg-panel-alt)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-rose-400 disabled:opacity-30"
+                      className="p-1.5 rounded-lg bg-[var(--bg-panel-alt)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-30"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

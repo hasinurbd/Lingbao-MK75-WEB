@@ -47,8 +47,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             <div
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 tone === 'danger'
-                  ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                  : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
+                  : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
               }`}
             >
               <AlertTriangle className="w-4 h-4" />

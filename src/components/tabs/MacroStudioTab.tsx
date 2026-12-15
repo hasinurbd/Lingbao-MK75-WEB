@@ -17,15 +17,25 @@ interface MacroStudioTabProps {
   isConnected: boolean;
   hasWritableInterface: boolean;
   onUpdateMacro: (macro: MacroDefinition) => void;
+  onRecordStep: (macroId: string, step: MacroStep) => void;
   onUploadMacro: (macro: MacroDefinition) => void;
   onRequestClearMacro: (macro: MacroDefinition) => void;
 }
+
+const EXTRA_BROWSER_KEY_MAP: Record<string, string> = {
+  NumpadEnter: 'KC_ENT',
+  PrintScreen: 'KC_PSCR',
+  Pause: 'KC_PAUS',
+  Insert: 'KC_INS',
+  MetaRight: 'KC_RCMD',
+};
 
 const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
   macros,
   isConnected,
   hasWritableInterface,
   onUpdateMacro,
+  onRecordStep,
   onUploadMacro,
   onRequestClearMacro,
 }) => {
@@ -34,13 +44,15 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
   const lastEventTimeRef = useRef<number | null>(null);
 
   const activeMacro = macros.find((m) => m.id === selectedId) ?? macros[0];
+  const activeMacroId = activeMacro?.id;
 
   useEffect(() => {
-    if (!isRecording || !activeMacro) return;
+    if (!isRecording || !activeMacroId) return;
 
     const mapBrowserCodeToKeycodeId = (code: string): string => {
       const mkKey = MK75_KEY_BY_BROWSER_CODE[code];
       if (mkKey) return mkKey.defaultWinBase;
+      if (EXTRA_BROWSER_KEY_MAP[code]) return EXTRA_BROWSER_KEY_MAP[code];
       return 'KC_SPC';
     };
 
@@ -63,10 +75,7 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
         delayMs: delay,
       };
 
-      onUpdateMacro({
-        ...activeMacro,
-        steps: [...activeMacro.steps, newStep],
-      });
+      onRecordStep(activeMacroId, newStep);
     };
 
     const onDown = handleKey('down');
@@ -78,7 +87,7 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
       window.removeEventListener('keydown', onDown, true);
       window.removeEventListener('keyup', onUp, true);
     };
-  }, [isRecording, activeMacro, onUpdateMacro]);
+  }, [isRecording, activeMacroId, onRecordStep]);
 
   const toggleRecord = () => {
     if (!isRecording) {
@@ -229,7 +238,7 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
                 onClick={toggleRecord}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
                   isRecording
-                    ? 'bg-rose-500/20 border-rose-500 text-rose-400'
+                    ? 'bg-rose-500/20 border-rose-500 text-rose-600 dark:text-rose-400'
                     : 'bg-[var(--bg-panel)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]'
                 }`}
               >
@@ -259,7 +268,7 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
                 type="button"
                 disabled={activeMacro.steps.length === 0}
                 onClick={() => onRequestClearMacro(activeMacro)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-rose-400 disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-40 whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Clear
@@ -302,11 +311,15 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
               ))}
             </div>
 
-            {isRecording && (
-              <span className="text-xs font-mono text-rose-400">
+            {isRecording ? (
+              <span className="text-xs font-mono text-rose-600 dark:text-rose-400">
                 Recording keystrokes... Click Stop when finished.
               </span>
-            )}
+            ) : activeMacro.steps.length > 14 ? (
+              <span className="text-xs font-mono text-[var(--accent-amber)]">
+                First 14 of {activeMacro.steps.length} events fit in one MK75 hardware slot packet.
+              </span>
+            ) : null}
           </div>
 
           {activeMacro.steps.length === 0 ? (
@@ -398,7 +411,7 @@ const MacroStudioTabComponent: React.FC<MacroStudioTabProps> = ({
                       onClick={() => deleteStep(step.id)}
                       aria-label={`Delete step ${idx + 1}`}
                       title={`Remove ${getKeycodeDef(step.keycodeId).label}`}
-                      className="p-1 text-[var(--text-muted)] hover:text-rose-400 transition-colors"
+                      className="p-1 text-[var(--text-muted)] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

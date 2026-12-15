@@ -350,7 +350,7 @@ const SettingsTabComponent: React.FC<SettingsTabProps> = ({
                 <button
                   type="button"
                   onClick={onRequestFactoryReset}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/35 text-rose-400 hover:bg-rose-500/20"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Factory Reset

@@ -54,7 +54,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               type="button"
               onClick={onClearAll}
               title="Clear all notifications"
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-400"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-600 dark:hover:text-rose-400"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -84,7 +84,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                   <span
                     className={`text-xs font-semibold ${
                       n.tone === 'error'
-                        ? 'text-rose-400'
+                        ? 'text-rose-600 dark:text-rose-400'
                         : n.tone === 'warn'
                           ? 'text-[var(--accent-amber)]'
                           : n.tone === 'success'

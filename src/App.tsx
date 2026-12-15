@@ -40,6 +40,7 @@ import {
   KnobBinding,
   LayerId,
   MacroDefinition,
+  MacroStep,
   MK75PersistedState,
   MK75Profile,
   NotificationEntry,
@@ -143,6 +144,7 @@ type PendingSyncJob =
   | { kind: 'key'; slotIndex: number; layer: LayerId; keyId: string; keycodeId: string }
   | { kind: 'knob'; slotIndex: number; layer: LayerId; binding: KnobBinding }
   | { kind: 'rgb'; slotIndex: number; rgb: RgbConfig }
+  | { kind: 'per_key'; slotIndex: number; perKeyColors: Record<string, string> }
   | { kind: 'performance'; slotIndex: number; performance: PerformanceConfig }
   | { kind: 'macro'; slotIndex: number; macro: MacroDefinition };
 
@@ -238,6 +240,7 @@ export default function App() {
 
     const applyClasses = () => {
       root.classList.remove('dark', 'oled', 'high-contrast', 'reduce-motion');
+      root.lang = settings.language;
       const useDark =
         settings.theme === 'dark' ||
         (settings.theme === 'system' && Boolean(mediaQuery?.matches));
@@ -304,6 +307,13 @@ export default function App() {
     [activeProfile, state.activeLayer]
   );
 
+  useEffect(() => {
+    return () => {
+      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const scheduleAutoSync = useCallback(
     (job: PendingSyncJob) => {
       if (!settings.autoSave) return;
@@ -329,6 +339,12 @@ export default function App() {
             break;
           case 'rgb':
             res = await mk75HidService.writeRgbConfig(job.slotIndex, job.rgb);
+            if (res.ok && job.rgb.mode === 'custom_per_key') {
+              res = await mk75HidService.writePerKeyColors(job.slotIndex, job.rgb.perKeyColors);
+            }
+            break;
+          case 'per_key':
+            res = await mk75HidService.writePerKeyColors(job.slotIndex, job.perKeyColors);
             break;
           case 'performance':
             res = await mk75HidService.writePerformanceConfig(job.slotIndex, job.performance);
@@ -534,6 +550,10 @@ export default function App() {
   const handleSwitchProfile = async (profileId: string) => {
     const target = state.profiles.find((p) => p.id === profileId);
     if (!target) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setState((prev) => ({ ...prev, activeProfileId: profileId }));
     if (diagnostics.connected && diagnostics.hasWritableVendorInterface) {
       const res = await mk75HidService.switchProfile(target.slotIndex);
@@ -543,6 +563,8 @@ export default function App() {
         notify('Profile Switch Failed', res.error ?? 'Unable to switch hardware slot.', 'error');
       } else {
         setLastSyncedAt(formatClock());
+        setLastSaveError(null);
+        if (saveStateRef.current === 'failed') setSaveState('saved');
       }
     }
   };
@@ -565,7 +587,7 @@ export default function App() {
         activeProfileId: newProfile.id,
         profiles: [...prev.profiles, newProfile],
       }),
-      false
+      diagnostics.connected
     );
     notify('Profile Created', `Created "${newProfile.name}" assigned to Slot ${slotIdx + 1}.`, 'success');
   };
@@ -586,7 +608,7 @@ export default function App() {
         activeProfileId: duplicated.id,
         profiles: [...prev.profiles, duplicated],
       }),
-      false
+      diagnostics.connected
     );
     notify('Profile Duplicated', `Created "${duplicated.name}".`, 'success');
   };
@@ -624,7 +646,7 @@ export default function App() {
           p.id === profileId ? { ...p, slotIndex, updatedAt: nowIso } : p
         ),
       }),
-      false
+      diagnostics.connected
     );
   };
 
@@ -766,6 +788,10 @@ export default function App() {
 
   const handlePaintKey = useCallback(
     (keyId: string, color: string) => {
+      const nextPerKey = {
+        ...activeProfile.rgb.perKeyColors,
+        [keyId]: color,
+      };
       updateActiveProfile((p) => ({
         ...p,
         rgb: {
@@ -776,8 +802,13 @@ export default function App() {
           },
         },
       }));
+      scheduleAutoSync({
+        kind: 'per_key',
+        slotIndex: activeProfile.slotIndex,
+        perKeyColors: nextPerKey,
+      });
     },
-    [updateActiveProfile]
+    [activeProfile.rgb.perKeyColors, activeProfile.slotIndex, updateActiveProfile, scheduleAutoSync]
   );
 
   const handleFillPerKey = (hex: string) => {
@@ -810,6 +841,28 @@ export default function App() {
           kind: 'macro',
           slotIndex: activeProfile.slotIndex,
           macro,
+        });
+      }
+    },
+    [commitStateChange, activeProfile.slotIndex, scheduleAutoSync]
+  );
+
+  const handleRecordMacroStep = useCallback(
+    (macroId: string, step: MacroStep) => {
+      let updatedMacro: MacroDefinition | null = null;
+      commitStateChange((prev) => ({
+        ...prev,
+        macros: prev.macros.map((m) => {
+          if (m.id !== macroId) return m;
+          updatedMacro = { ...m, steps: [...m.steps, step] };
+          return updatedMacro;
+        }),
+      }));
+      if (updatedMacro) {
+        scheduleAutoSync({
+          kind: 'macro',
+          slotIndex: activeProfile.slotIndex,
+          macro: updatedMacro,
         });
       }
     },
@@ -867,6 +920,10 @@ export default function App() {
 
   const executeProfileSync = async (profileToSync: MK75Profile) => {
     if (!ensureCanWrite()) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setSaveState('saving');
     setLastSaveError(null);
     const res = await mk75HidService.syncFullProfileToDevice(profileToSync, state.macros);
@@ -915,6 +972,10 @@ export default function App() {
 
   const handleSaveLayerToDevice = async () => {
     if (!ensureCanWrite()) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setSaveState('saving');
     setLastSaveError(null);
     const layerMap = activeProfile.layers[state.activeLayer];
@@ -930,15 +991,20 @@ export default function App() {
         return;
       }
     }
+    const commitRes = await mk75HidService.commitFlash(activeProfile.slotIndex);
     applyHidWriteOutcome(
-      { ok: true },
+      commitRes,
       'Layer Saved',
-      `Sent ${state.activeLayer} keymap bindings to MK75 Slot ${activeProfile.slotIndex + 1}.`
+      `Committed ${state.activeLayer} keymap bindings to MK75 Slot ${activeProfile.slotIndex + 1}.`
     );
   };
 
   const handleSaveKnobToDevice = async () => {
     if (!ensureCanWrite()) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setSaveState('saving');
     setLastSaveError(null);
     const res = await mk75HidService.writeKnobBinding(
@@ -946,8 +1012,13 @@ export default function App() {
       state.activeLayer,
       activeProfile.knob[state.activeLayer]
     );
+    if (!res.ok) {
+      applyHidWriteOutcome(res, '', '');
+      return;
+    }
+    const commitRes = await mk75HidService.commitFlash(activeProfile.slotIndex);
     applyHidWriteOutcome(
-      res,
+      commitRes,
       'Knob Configuration Saved',
       `Updated rotary knob bindings for ${state.activeLayer} on MK75 Slot ${activeProfile.slotIndex + 1}.`
     );
@@ -955,6 +1026,10 @@ export default function App() {
 
   const handleSaveLightingToDevice = async () => {
     if (!ensureCanWrite()) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setSaveState('saving');
     setLastSaveError(null);
     const res = await mk75HidService.writeRgbConfig(activeProfile.slotIndex, activeProfile.rgb);
@@ -972,8 +1047,9 @@ export default function App() {
         return;
       }
     }
+    const commitRes = await mk75HidService.commitFlash(activeProfile.slotIndex);
     applyHidWriteOutcome(
-      res,
+      commitRes,
       'Lighting Synced',
       `Updated MK75 lighting parameters on Slot ${activeProfile.slotIndex + 1}.`
     );
@@ -981,26 +1057,44 @@ export default function App() {
 
   const handleUploadMacro = async (macro: MacroDefinition) => {
     if (!ensureCanWrite()) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setSaveState('saving');
     setLastSaveError(null);
     const res = await mk75HidService.uploadMacro(activeProfile.slotIndex, macro);
+    if (!res.ok) {
+      applyHidWriteOutcome(res, '', '');
+      return;
+    }
+    const commitRes = await mk75HidService.commitFlash(activeProfile.slotIndex);
     applyHidWriteOutcome(
-      res,
+      commitRes,
       'Macro Saved',
-      `Uploaded "${macro.name}" (${macro.steps.length} events) to Macro slot ${macro.index}.`
+      `Uploaded "${macro.name}" (${Math.min(14, macro.steps.length)} events) to Macro slot ${macro.index}.`
     );
   };
 
   const handleSavePerformanceToDevice = async () => {
     if (!ensureCanWrite()) return;
+    if (autoSyncTimerRef.current) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
     setSaveState('saving');
     setLastSaveError(null);
     const res = await mk75HidService.writePerformanceConfig(
       activeProfile.slotIndex,
       activeProfile.performance
     );
+    if (!res.ok) {
+      applyHidWriteOutcome(res, '', '');
+      return;
+    }
+    const commitRes = await mk75HidService.commitFlash(activeProfile.slotIndex);
     applyHidWriteOutcome(
-      res,
+      commitRes,
       'Preferences Saved',
       `Applied ${activeProfile.performance.pollingRateHz} Hz / ${activeProfile.performance.debounceMs} ms to MK75.`
     );
@@ -1059,6 +1153,10 @@ export default function App() {
       confirmLabel: 'Reset Device',
       tone: 'warn',
       onConfirm: async () => {
+        if (autoSyncTimerRef.current) {
+          window.clearTimeout(autoSyncTimerRef.current);
+          autoSyncTimerRef.current = null;
+        }
         const resetProfile = createDefaultProfile(
           activeProfile.id,
           activeProfile.name,
@@ -1098,6 +1196,10 @@ export default function App() {
       confirmLabel: 'Factory Reset',
       tone: 'danger',
       onConfirm: async () => {
+        if (autoSyncTimerRef.current) {
+          window.clearTimeout(autoSyncTimerRef.current);
+          autoSyncTimerRef.current = null;
+        }
         const fresh = createCleanInitialState();
         setState(fresh);
         setHistoryPast([]);
@@ -1161,7 +1263,7 @@ export default function App() {
       case 'failed':
         return {
           label: t('saveFailed'),
-          style: 'bg-rose-500/15 border-rose-500/50 text-rose-400',
+          style: 'bg-rose-500/15 border-rose-500/50 text-rose-600 dark:text-rose-400',
         };
       default:
         return {
@@ -1292,7 +1394,7 @@ export default function App() {
                   diagnostics.connected
                     ? 'text-[var(--accent-emerald)]'
                     : diagnostics.connectionState === 'error'
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : 'text-[var(--text-muted)]'
                 }`}
               >
@@ -1409,7 +1511,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleDisconnect}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/40 text-[var(--accent-emerald)] hover:border-rose-500/50 hover:text-rose-400 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/40 text-[var(--accent-emerald)] hover:border-rose-500/50 hover:text-rose-600 dark:hover:text-rose-400 transition-colors whitespace-nowrap"
               >
                 <Usb className="w-3.5 h-3.5" />
                 {t('disconnectKeyboard')}
@@ -1460,8 +1562,8 @@ export default function App() {
             role="alert"
             className="bg-rose-500/12 border-b border-rose-500/35 px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
           >
-            <div className="flex items-center gap-2 text-rose-200">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <div className="flex items-center gap-2 text-rose-800 dark:text-rose-200">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>
                 <strong>Save Failed:</strong> {lastSaveError}
               </span>
@@ -1567,6 +1669,7 @@ export default function App() {
                 isConnected={diagnostics.connected}
                 hasWritableInterface={diagnostics.hasWritableVendorInterface}
                 onUpdateMacro={handleUpdateMacro}
+                onRecordStep={handleRecordMacroStep}
                 onUploadMacro={handleUploadMacro}
                 onRequestClearMacro={handleRequestClearMacro}
               />

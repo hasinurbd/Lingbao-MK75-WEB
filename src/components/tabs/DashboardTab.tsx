@@ -108,9 +108,9 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
           role="alert"
           className="rounded-xl bg-rose-500/10 border border-rose-500/35 p-4 text-xs flex items-start gap-3"
         >
-          <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <div className="font-semibold text-rose-300">WebHID Unsupported in Current Browser</div>
+            <div className="font-semibold text-rose-700 dark:text-rose-300">WebHID Unsupported in Current Browser</div>
             <p className="text-[var(--text-secondary)]">
               Direct hardware communication requires desktop Google Chrome or Microsoft Edge over HTTPS.
             </p>
@@ -150,9 +150,9 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
           className="rounded-xl bg-rose-500/10 border border-rose-500/35 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <div className="font-semibold text-rose-300">
+              <div className="font-semibold text-rose-700 dark:text-rose-300">
                 {diagnostics.errorCode === 'PERMISSION_REVOKED'
                   ? 'Browser WebHID Permission Required'
                   : 'Hardware Connection Error'}
@@ -193,7 +193,7 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
                     diagnostics.connected
                       ? 'text-[var(--accent-emerald)]'
                       : diagnostics.connectionState === 'error'
-                        ? 'text-rose-400'
+                        ? 'text-rose-600 dark:text-rose-400'
                         : isConnecting
                           ? 'text-[var(--accent-amber)]'
                           : 'text-[var(--text-muted)]'
@@ -296,7 +296,7 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
                 <div
                   className={`text-sm font-semibold mt-0.5 ${
                     saveState === 'failed'
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : saveState === 'unsaved'
                         ? 'text-[var(--accent-amber)]'
                         : saveState === 'saving'
@@ -372,7 +372,7 @@ const DashboardTabComponent: React.FC<DashboardTabProps> = ({
             </div>
 
             {lastSaveError && saveState === 'failed' && (
-              <div className="text-xs text-rose-400">{lastSaveError}</div>
+              <div className="text-xs text-rose-600 dark:text-rose-400">{lastSaveError}</div>
             )}
           </div>
         </div>

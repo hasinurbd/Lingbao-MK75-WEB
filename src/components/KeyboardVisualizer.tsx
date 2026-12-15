@@ -61,6 +61,7 @@ const KeyboardVisualizerComponent: React.FC<KeyboardVisualizerProps> = ({
   const keyLegendRefs = useRef<Record<string, HTMLSpanElement | null>>({});
   const leftStripRef = useRef<HTMLDivElement | null>(null);
   const rightStripRef = useRef<HTMLDivElement | null>(null);
+  const knobBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const isPaintMode = activeTab === 'lighting' && profile.rgb.mode === 'custom_per_key';
   const isLightingPreview = activeTab === 'lighting';
@@ -70,6 +71,17 @@ const KeyboardVisualizerComponent: React.FC<KeyboardVisualizerProps> = ({
     window.addEventListener('mouseup', handleMouseUp);
     return () => window.removeEventListener('mouseup', handleMouseUp);
   }, []);
+
+  useEffect(() => {
+    const el = knobBtnRef.current;
+    if (!el || !onSpinKnob) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      onSpinKnob(e.deltaY > 0 ? 18 : -18);
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [onSpinKnob]);
 
   // Lighting parameter preview renderer (local preview of configured RGB parameters)
   useEffect(() => {
@@ -124,7 +136,7 @@ const KeyboardVisualizerComponent: React.FC<KeyboardVisualizerProps> = ({
             : 'none';
 
         if (maxChan > 12) {
-          capEl.style.borderColor = `rgba(${rgb.r},${rgb.g},${rgb.b},${Math.min(0.65, 0.22 + (maxChan / 255) * 0.35).toFixed(2)})`;
+          capEl.style.borderColor = `rgba(${rgb.r},${rgb.g},${rgb.b},${Math.min(0.85, 0.35 + (maxChan / 255) * 0.45).toFixed(2)})`;
           if (legendEl) {
             legendEl.style.textShadow = `0 0 8px rgba(${rgb.r},${rgb.g},${rgb.b},0.45)`;
           }
@@ -498,6 +510,7 @@ const KeyboardVisualizerComponent: React.FC<KeyboardVisualizerProps> = ({
               className="absolute p-[2px] sm:p-[3px]"
             >
               <button
+                ref={knobBtnRef}
                 type="button"
                 aria-label="Rotary Encoder Knob. Click to open Knob settings."
                 aria-pressed={activeTab === 'knob' || selectedTarget === 'KNOB'}
@@ -518,12 +531,6 @@ const KeyboardVisualizerComponent: React.FC<KeyboardVisualizerProps> = ({
                     e.preventDefault();
                     onSelectTarget('KNOB');
                     onDropKeycode('KNOB', droppedCode);
-                  }
-                }}
-                onWheel={(e) => {
-                  if (onSpinKnob) {
-                    e.preventDefault();
-                    onSpinKnob(e.deltaY > 0 ? 18 : -18);
                   }
                 }}
                 title="Rotary Encoder Knob — Click to open Knob settings"

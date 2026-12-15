@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   Disc,
@@ -126,6 +126,18 @@ const KnobTabComponent: React.FC<KnobTabProps> = ({
   const [activeSlot, setActiveSlot] = useState<keyof KnobBinding>('ccw');
   const [pickerTab, setPickerTab] = useState<'media' | 'macros' | 'custom'>('media');
   const [searchQuery, setSearchQuery] = useState('');
+  const dialRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = dialRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      onSpinKnobPreview(e.deltaY > 0 ? 24 : -24);
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [onSpinKnobPreview]);
 
   const currentKnob = profile.knob[activeLayer];
   const activeAssignedId = currentKnob[activeSlot] ?? 'KC_NO';
@@ -252,10 +264,7 @@ const KnobTabComponent: React.FC<KnobTabProps> = ({
                 </button>
 
                 <div
-                  onWheel={(e) => {
-                    e.preventDefault();
-                    onSpinKnobPreview(e.deltaY > 0 ? 24 : -24);
-                  }}
+                  ref={dialRef}
                   onClick={() =>
                     setActiveSlot((curr) =>
                       curr === 'press'

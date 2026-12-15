@@ -812,6 +812,16 @@ class MK75HidService {
     return { ok: true };
   }
 
+  public async commitFlash(profileSlot: string | number): Promise<HidWriteResult> {
+    const packet = this.buildReport(
+      MK75_COMMANDS.FLASH_COMMIT,
+      profileIdToIndex(profileSlot),
+      0x01,
+      [0x55, 0xaa]
+    );
+    return this.sendReportToHardware(packet);
+  }
+
   public async switchProfile(profileSlot: string | number): Promise<HidWriteResult> {
     const packet = this.buildReport(
       MK75_COMMANDS.PROFILE_SWITCH,
