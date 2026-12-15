@@ -1,0 +1,6 @@
+{
+  "name": "Lingbao MK75 WebHID Configurator",
+  "description": "Browser-based WebHID keyboard configurator and driver for the Lingbao MK75 Tri-Mode 75% Mechanical Keyboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,176 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ==========================================================================
+   Theme Tokens: Light (Default :root) and Dark (.dark)
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #F3F5F8;
+  --bg-header: rgba(255, 255, 255, 0.92);
+  --bg-panel: #FFFFFF;
+  --bg-panel-alt: #F8FAFC;
+  --bg-inset: #EBEEF4;
+  --bg-chassis: linear-gradient(180deg, #DDE3ED 0%, #CFD7E4 100%);
+  --bg-plate: #BCC5D4;
+  --border-subtle: #D5DCE6;
+  --border-strong: #B8C2D2;
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #64748B;
+  --accent-primary: #0284C7;
+  --accent-contrast: #FFFFFF;
+  --accent-amber: #D97706;
+  --accent-emerald: #059669;
+  --keycap-skirt: #CFD6E3;
+  --keycap-top-from: #FFFFFF;
+  --keycap-top-to: #F1F5F9;
+  --keycap-border: #BAC4D6;
+  --keycap-shadow: #9AA6BC;
+  --keycap-legend: #0F172A;
+  --studio-glow: radial-gradient(ellipse 75% 40% at 50% -10%, rgba(2, 132, 199, 0.06), transparent 65%);
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg-canvas: #0B0D12;
+  --bg-header: rgba(15, 18, 25, 0.92);
+  --bg-panel: #131720;
+  --bg-panel-alt: #0F1219;
+  --bg-inset: #0A0C11;
+  --bg-chassis: linear-gradient(180deg, #171B24 0%, #13161D 55%, #0E1117 100%);
+  --bg-plate: #07090D;
+  --border-subtle: #222836;
+  --border-strong: #2F3749;
+  --text-primary: #EDF1F7;
+  --text-secondary: #CBD5E1;
+  --text-muted: #7F8A9F;
+  --accent-primary: #00E5FF;
+  --accent-contrast: #0B0D12;
+  --accent-amber: #F59E0B;
+  --accent-emerald: #10B981;
+  --keycap-skirt: #151923;
+  --keycap-top-from: #212736;
+  --keycap-top-to: #191E2A;
+  --keycap-border: #2A3142;
+  --keycap-shadow: #0A0C11;
+  --keycap-legend: #E6EAF2;
+  --studio-glow: radial-gradient(ellipse 75% 40% at 50% -10%, rgba(0, 229, 255, 0.05), transparent 65%);
+}
+
+html.high-contrast {
+  --border-subtle: #64748B;
+  --border-strong: #94A3B8;
+  --text-muted: var(--text-secondary);
+}
+
+html.dark.high-contrast {
+  --text-primary: #FFFFFF;
+  --border-subtle: #475569;
+  --border-strong: #64748B;
+  --keycap-border: #64748B;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  background-image:
+    var(--studio-glow),
+    radial-gradient(circle at 1px 1px, rgba(128, 140, 160, 0.045) 1px, transparent 0);
+  background-size: 100% 100%, 24px 24px;
+  color: var(--text-primary);
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Range slider precision hardware styling */
+input[type="range"].hw-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--bg-inset);
+  height: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  outline: none;
+}
+
+input[type="range"].hw-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  border: 2.5px solid var(--bg-panel);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type="range"].hw-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="range"].hw-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  border: 2.5px solid var(--bg-panel);
+  cursor: pointer;
+}
+
+.knob-knurl {
+  background-image: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.1) 0deg 3deg,
+    rgba(0, 0, 0, 0.32) 3deg 6deg
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
